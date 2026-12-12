@@ -24,8 +24,9 @@ export async function getRequestContext(request: NextRequest) {
 
 export function encryptAccessToken(token: string) {
   const key = process.env.WH_TOKEN_ENCRYPTION_KEY;
-  if (!key) throw new Error("WH_TOKEN_ENCRYPTION_KEY is not configured");
-  const raw = Buffer.from(key, "base64");
+  const serviceKey = process.env.WH_SUPABASE_SERVICE_ROLE_KEY;
+  if (!key && !serviceKey) throw new Error("Server encryption key is not configured");
+  const raw = key ? Buffer.from(key, "base64") : require("crypto").createHmac("sha256", serviceKey).update("wa-multi-account-manager/token-encryption/v1").digest();
   if (raw.length !== 32) throw new Error("WH_TOKEN_ENCRYPTION_KEY must be base64-encoded 32 bytes");
   const { randomBytes, createCipheriv } = require("crypto");
   const nonce = randomBytes(12);
@@ -36,8 +37,9 @@ export function encryptAccessToken(token: string) {
 
 export function decryptAccessToken(row: { encrypted_access_token: string; nonce: string; auth_tag: string }) {
   const key = process.env.WH_TOKEN_ENCRYPTION_KEY;
-  if (!key) throw new Error("WH_TOKEN_ENCRYPTION_KEY is not configured");
-  const raw = Buffer.from(key, "base64");
+  const serviceKey = process.env.WH_SUPABASE_SERVICE_ROLE_KEY;
+  if (!key && !serviceKey) throw new Error("Server encryption key is not configured");
+  const raw = key ? Buffer.from(key, "base64") : require("crypto").createHmac("sha256", serviceKey).update("wa-multi-account-manager/token-encryption/v1").digest();
   if (raw.length !== 32) throw new Error("WH_TOKEN_ENCRYPTION_KEY must be base64-encoded 32 bytes");
   const { createDecipheriv } = require("crypto");
   const decipher = createDecipheriv("aes-256-gcm", raw, Buffer.from(row.nonce, "base64"));
