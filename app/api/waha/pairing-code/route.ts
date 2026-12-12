@@ -29,9 +29,19 @@ export async function POST(request: NextRequest) {
     const sessions = await sessionsResponse.json();
     const current = Array.isArray(sessions) ? sessions.find((s: any) => s.name === "default") : null;
 
+    if (!current) {
+      const createResponse = await fetch(`${WAHA_URL}/api/sessions`, {
+        method: "POST", headers, body: JSON.stringify({ name: "default", engine: "GOWS" }), cache: "no-store"
+      });
+      if (!createResponse.ok && createResponse.status !== 422) {
+        const detail = await createResponse.text();
+        return NextResponse.json({ error: "לא ניתן ליצור סשן WhatsApp בשרת.", detail: detail.slice(0, 300) }, { status: 502 });
+      }
+    }
+
     if (!current || current.status === "STOPPED" || current.status === "FAILED") {
-      const startResponse = await fetch(`${WAHA_URL}/api/sessions`, {
-        method: "POST", headers, body: JSON.stringify({ name: "default" }), cache: "no-store"
+      const startResponse = await fetch(`${WAHA_URL}/api/sessions/default/start`, {
+        method: "POST", headers, cache: "no-store"
       });
       if (!startResponse.ok && startResponse.status !== 422) {
         const detail = await startResponse.text();
