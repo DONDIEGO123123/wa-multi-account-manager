@@ -1,42 +1,58 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import Script from "next/script";
 import { supabase } from "@/lib/supabase";
 
-type Sender = { id: string; phone_number?: string | null; display_name?: string | null; status?: string | null; created_at?: string };
+declare global { interface Window { FB?: { init:(config:any)=>void; login:(cb:(response:any)=>void,options:any)=>void }; fbAsyncInit?:()=>void } }
+type Sender={id:string;display_name:string|null;phone_number:string|null;phone_number_id:string;waba_id:string;connection_status:string;quality_rating?:string|null};
+type Contact={id:string;phone_number:string;display_name:string|null;consent_status:string};
+type Template={id:string;name:string;body:string;category:string;approval_status:string};
+type Campaign={id:string;name:string;status:string;created_at:string};
 
-export default function Home() {
-  const [email,setEmail]=useState("");
-  const [password,setPassword]=useState("");
-  const [session,setSession]=useState<any>(null);
-  const [senders,setSenders]=useState<Sender[]>([]);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+export default function Home(){
+ const [session,setSession]=useState<any>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [tab,setTab]=useState("numbers"),[senders,setSenders]=useState<Sender[]>([]),[contacts,setContacts]=useState<Contact[]>([]),[templates,setTemplates]=useState<Template[]>([]),[campaigns,setCampaigns]=useState<Campaign[]>([]);
+ const [signup,setSignup]=useState<{code:string;wabaId:string;phoneNumberId:string;displayName:string}|null>(null),[pin,setPin]=useState(""),[connecting,setConnecting]=useState(false);
+ const [contactPhone,setContactPhone]=useState(""),[contactName,setContactName]=useState(""),[contactOptIn,setContactOptIn]=useState(false);
+ const [templateName,setTemplateName]=useState(""),[templateBody,setTemplateBody]=useState(""),[templateCategory,setTemplateCategory]=useState("UTILITY");
+ const [campaignName,setCampaignName]=useState("");
 
-  useEffect(()=>{
-    if(!supabase) return;
-    supabase.auth.getSession().then(({data})=>setSession(data.session));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next));
-    return ()=>subscription.unsubscribe();
-  },[]);
+ const refresh=useCallback(async()=>{
+  if(!supabase)return;const {data}=await supabase.auth.getSession();const token=data.session?.access_token;if(!token)return;
+  const headers={Authorization:"Bearer "+token};
+  const [s,c,t,k]=await Promise.all([fetch("/api/senders",{headers}),fetch("/api/contacts",{headers}),fetch("/api/templates",{headers}),fetch("/api/campaigns",{headers})]);
+  if(s.ok)setSenders((await s.json()).senders||[]);if(c.ok)setContacts((await c.json()).contacts||[]);if(t.ok)setTemplates((await t.json()).templates||[]);if(k.ok)setCampaigns((await k.json()).campaigns||[]);
+ },[]);
+ useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setSession(data.session));const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe();},[]);
+ useEffect(()=>{if(session)refresh();},[session,refresh]);
 
-  useEffect(()=>{
-    if(!supabase || !session) return;
-    supabase.from("whatsapp_senders").select("id,phone_number,display_name,status,created_at").order("created_at",{ascending:false}).limit(100)
-      .then(({data,error})=>{ if(error) setError("לא ניתן לטעון מספרים: "+error.message); else setSenders((data||[]) as Sender[]); });
-  },[session]);
+ useEffect(()=>{
+  if(!session||!process.env.NEXT_PUBLIC_META_APP_ID)return;
+  window.fbAsyncInit=()=>window.FB?.init({appId:process.env.NEXT_PUBLIC_META_APP_ID,autoLogAppEvents:true,xfbml:true,version:process.env.NEXT_PUBLIC_META_GRAPH_VERSION||"v27.0"});
+  const onMessage=(event:MessageEvent)=>{if(!event.origin.endsWith("facebook.com"))return;try{const msg=typeof event.data==="string"?JSON.parse(event.data):event.data;if(msg?.type==="WA_EMBEDDED_SIGNUP"&&msg.event==="FINISH"){setSignup(old=>old?{...old,wabaId:msg.data?.waba_id||old.wabaId,phoneNumberId:msg.data?.phone_number_id||old.phoneNumberId}:{code:"",wabaId:msg.data?.waba_id||"",phoneNumberId:msg.data?.phone_number_id||"",displayName:""});}}catch{}};
+  window.addEventListener("message",onMessage);return()=>window.removeEventListener("message",onMessage);
+ },[session]);
 
-  async function signIn(e:FormEvent){
-    e.preventDefault(); setLoading(true); setError("");
-    if(!supabase){setError("חסרות הגדרות Supabase בשרת. יש להגדיר משתני סביבה ב־Vercel.");setLoading(false);return;}
-    const {error}=await supabase.auth.signInWithPassword({email,password});
-    if(error) setError(error.message);
-    setLoading(false);
-  }
-  async function signOut(){if(supabase) await supabase.auth.signOut();setSenders([]);}
+ async function signIn(e:FormEvent){e.preventDefault();setLoading(true);setError("");if(!supabase){setError("חסרות הגדרות Supabase");setLoading(false);return;}const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setError(error.message);setLoading(false);}
+ async function authHeaders(){const {data}=await supabase!.auth.getSession();return {Authorization:"Bearer "+data.session!.access_token,"Content-Type":"application/json"};}
+ function launchSignup(){if(!window.FB){setError("Meta SDK עדיין נטען או ש־App ID לא הוגדר.");return;}const config=process.env.NEXT_PUBLIC_META_CONFIG_ID;if(!config){setError("חסר Configuration ID של Meta.");return;}setError("");setSignup({code:"",wabaId:"",phoneNumberId:"",displayName:""});window.FB.login((response:any)=>{const code=response?.authResponse?.code;if(code)setSignup(old=>({...old,code,wabaId:old?.wabaId||"",phoneNumberId:old?.phoneNumberId||"",displayName:old?.displayName||""}));else setError("תהליך ההתחברות ל־Meta בוטל או נכשל.");},{config_id:config,response_type:"code",override_default_response_type:true,extras:{setup:{}}});}
+ async function connectNumber(e:FormEvent){e.preventDefault();if(!signup?.code||!signup.wabaId||!signup.phoneNumberId){setError("Meta עדיין לא החזירה את פרטי המספר. סיים את תהליך ההרשמה בחלון שנפתח.");return;}setConnecting(true);setError("");try{const headers=await authHeaders();const res=await fetch("/api/meta/connect",{method:"POST",headers,body:JSON.stringify({code:signup.code,wabaId:signup.wabaId,phoneNumberId:signup.phoneNumberId,pin,displayName:signup.displayName})});const result=await res.json();if(!res.ok)throw new Error(result.error||"חיבור המספר נכשל");setNotice("המספר "+(result.sender.phone_number||"") +" התחבר בהצלחה.");setSignup(null);setPin("");await refresh();}catch(e:any){setError(e.message||"שגיאה בחיבור");}finally{setConnecting(false);}}
+ async function addContact(e:FormEvent){e.preventDefault();try{const res=await fetch("/api/contacts",{method:"POST",headers:await authHeaders(),body:JSON.stringify({phone_number:contactPhone,display_name:contactName,consent_status:contactOptIn?"opted_in":"unknown"})});const d=await res.json();if(!res.ok)throw new Error(d.error);setContactPhone("");setContactName("");setContactOptIn(false);setNotice("איש הקשר נשמר.");await refresh();}catch(e:any){setError(e.message);}}
+ async function addTemplate(e:FormEvent){e.preventDefault();try{const res=await fetch("/api/templates",{method:"POST",headers:await authHeaders(),body:JSON.stringify({name:templateName,body:templateBody,category:templateCategory,language:"he"})});const d=await res.json();if(!res.ok)throw new Error(d.error);setTemplateName("");setTemplateBody("");setNotice("התבנית נשמרה כטיוטה. יש לשלוח אותה לאישור ב־WhatsApp Manager לפני שימוש.");await refresh();}catch(e:any){setError(e.message);}}
+ async function addCampaign(e:FormEvent){e.preventDefault();try{const res=await fetch("/api/campaigns",{method:"POST",headers:await authHeaders(),body:JSON.stringify({name:campaignName})});const d=await res.json();if(!res.ok)throw new Error(d.error);setCampaignName("");setNotice("הקמפיין נוצר כטיוטה.");await refresh();}catch(e:any){setError(e.message);}}
+ async function signOut(){await supabase?.auth.signOut();setSenders([]);}
 
-  if(!session) return <main className="login-wrap"><section className="login-card"><div className="brand-mark">WA</div><p className="eyebrow">BUSINESS CONTROL CENTER</p><h1>ניהול חשבונות WhatsApp</h1><p className="muted">כניסה מאובטחת למערכת הניהול הפרטית</p><form onSubmit={signIn}><label>כתובת אימייל<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="admin@company.com"/></label><label>סיסמה<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="••••••••••"/></label><button disabled={loading}>{loading?"מתחבר...":"כניסה למערכת"}</button></form>{error&&<p className="error">{error}</p>}<p className="footnote">ההרשמה הציבורית אינה זמינה. משתמשים מנוהלים דרך Supabase Auth.</p></section></main>;
+ if(!session)return <main className="login-wrap"><section className="login-card"><div className="brand-mark">WA</div><p className="eyebrow">BUSINESS CONTROL CENTER</p><h1>ניהול חשבונות WhatsApp</h1><p className="muted">כניסה מאובטחת למערכת הניהול הפרטית</p><form onSubmit={signIn}><label>כתובת אימייל<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="admin@company.com"/></label><label>סיסמה<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required placeholder="••••••••••"/></label><button disabled={loading}>{loading?"מתחבר...":"כניסה למערכת"}</button></form>{error&&<p className="error">{error}</p>}<p className="footnote">ההרשמה הציבורית סגורה. משתמשים מנוהלים דרך Supabase Auth.</p></section></main>;
 
-  return <main className="dashboard"><header className="topbar"><div><div className="brand-inline">WA <span>MANAGER</span></div><small>מרכז בקרה לחשבונות WhatsApp Business</small></div><div className="user-actions"><span>{session.user?.email}</span><button className="secondary" onClick={signOut}>התנתקות</button></div></header><section className="welcome"><div><p className="eyebrow">OVERVIEW</p><h1>לוח הבקרה</h1><p className="muted">ניהול מרוכז של מספרי WhatsApp והפעילות העסקית.</p></div><div className="status-pill"><i/> המערכת פעילה</div></section><section className="stats"><article><span>מספרים מחוברים</span><strong>{senders.length}</strong><small>רשומות במערכת</small></article><article><span>קמפיינים</span><strong>—</strong><small>מודול בתהליך פיתוח</small></article><article><span>הודעות</span><strong>—</strong><small>מודול בתהליך פיתוח</small></article></section><section className="panel"><div className="panel-head"><div><h2>חשבונות WhatsApp</h2><p className="muted">מספרים הרשומים בארגון</p></div><span className="count">{senders.length} רשומות</span></div>{error&&<p className="error">{error}</p>}{senders.length===0?<div className="empty"><div className="empty-icon">＋</div><h3>עדיין אין מספרים במערכת</h3><p>חיבור מספרים דרך Meta Embedded Signup יתווסף בשלב הבא.</p></div>:<div className="table-wrap"><table><thead><tr><th>שם</th><th>מספר טלפון</th><th>סטטוס</th></tr></thead><tbody>{senders.map(s=><tr key={s.id}><td>{s.display_name||"—"}</td><td dir="ltr">{s.phone_number||"—"}</td><td><span className="tag">{s.status||"לא ידוע"}</span></td></tr>)}</tbody></table></div>}</section><p className="disclaimer">גרסת בסיס: חיבור Meta, אימות מספרים, שליחת הודעות וניהול קמפיינים עדיין אינם פעילים.</p></main>;
+ return <><Script src="https://connect.facebook.net/en_US/sdk.js" strategy="afterInteractive" crossOrigin="anonymous"/><main className="dashboard"><header className="topbar"><div><div className="brand-inline">WA <span>MANAGER</span></div><small>מרכז בקרה לחשבונות WhatsApp Business</small></div><div className="user-actions"><span>{session.user?.email}</span><button className="secondary" onClick={signOut}>התנתקות</button></div></header>
+ <section className="welcome"><div><p className="eyebrow">OVERVIEW</p><h1>לוח הבקרה</h1><p className="muted">ניהול מספרים, אנשי קשר, תבניות וקמפיינים.</p></div><div className="status-pill"><i/> מחובר למערכת</div></section>
+ {error&&<div className="notice errorbox">{error}<button className="close" onClick={()=>setError("")}>×</button></div>}{notice&&<div className="notice successbox">{notice}<button className="close" onClick={()=>setNotice("")}>×</button></div>}
+ <section className="stats"><article><span>מספרים מחוברים</span><strong>{senders.length}</strong><small>חשבונות WhatsApp</small></article><article><span>אנשי קשר</span><strong>{contacts.length}</strong><small>רשומות בארגון</small></article><article><span>קמפיינים</span><strong>{campaigns.length}</strong><small>טיוטות וקמפיינים</small></article></section>
+ <nav className="tabs">{[["numbers","מספרים"],["contacts","אנשי קשר"],["templates","תבניות"],["campaigns","קמפיינים"]].map(([id,label])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+ {tab==="numbers"&&<section className="panel"><div className="panel-head"><div><h2>מספרי WhatsApp</h2><p className="muted">חיבור מספרים דרך Meta Embedded Signup v4</p></div><button onClick={launchSignup}>＋ חיבור מספר חדש</button></div>{signup&&<form className="connect-form" onSubmit={connectNumber}><h3>השלמת חיבור המספר</h3><p className="muted">Meta החזירה את פרטי החשבון. הגדר PIN בן 6 ספרות לאימות דו־שלבי של המספר.</p><label>שם לתצוגה<input value={signup.displayName} onChange={e=>setSignup({...signup,displayName:e.target.value})} placeholder="שם העסק"/></label><label>PIN בן 6 ספרות<input inputMode="numeric" maxLength={6} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))} placeholder="123456" required/></label><button disabled={connecting||!signup.code||!signup.wabaId||!signup.phoneNumberId}>{connecting?"מחבר...":"אשר וחבר מספר"}</button></form>}{senders.length===0?<div className="empty"><div className="empty-icon">＋</div><h3>אין עדיין מספרים מחוברים</h3><p>לחץ על "חיבור מספר חדש" כדי להתחיל את תהליך Meta.</p></div>:<div className="table-wrap"><table><thead><tr><th>שם העסק</th><th>מספר טלפון</th><th>מזהה מספר</th><th>סטטוס</th><th>איכות</th></tr></thead><tbody>{senders.map(s=><tr key={s.id}><td>{s.display_name||"—"}</td><td dir="ltr">{s.phone_number||"—"}</td><td dir="ltr">{s.phone_number_id}</td><td><span className="tag">{s.connection_status}</span></td><td>{s.quality_rating||"—"}</td></tr>)}</tbody></table></div>}</section>}
+ {tab==="contacts"&&<section className="panel"><div className="panel-head"><div><h2>אנשי קשר</h2><p className="muted">רק אנשי קשר שנתנו הסכמה יכולים לקבל הודעות שיווקיות.</p></div></div><form className="inline-form" onSubmit={addContact}><input value={contactName} onChange={e=>setContactName(e.target.value)} placeholder="שם איש קשר"/><input dir="ltr" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="+972501234567" required/><label className="check"><input type="checkbox" checked={contactOptIn} onChange={e=>setContactOptIn(e.target.checked)}/> אישר/ה קבלת הודעות</label><button>הוסף איש קשר</button></form><div className="table-wrap"><table><thead><tr><th>שם</th><th>טלפון</th><th>הסכמה</th></tr></thead><tbody>{contacts.map(c=><tr key={c.id}><td>{c.display_name||"—"}</td><td dir="ltr">{c.phone_number}</td><td>{c.consent_status==="opted_in"?"מאושר":"לא אושר"}</td></tr>)}</tbody></table></div></section>}
+ {tab==="templates"&&<section className="panel"><div className="panel-head"><div><h2>תבניות הודעה</h2><p className="muted">תבניות WhatsApp חייבות לקבל אישור מ־Meta לפני שליחת הודעה יזומה.</p></div></div><form className="stack-form" onSubmit={addTemplate}><input value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="שם תבנית באנגלית, למשל order_update" required/><select value={templateCategory} onChange={e=>setTemplateCategory(e.target.value)}><option value="UTILITY">שירות (UTILITY)</option><option value="MARKETING">שיווק (MARKETING)</option><option value="AUTHENTICATION">אימות (AUTHENTICATION)</option></select><textarea value={templateBody} onChange={e=>setTemplateBody(e.target.value)} placeholder="תוכן התבנית" required rows={4}/><button>שמור טיוטת תבנית</button></form><div className="table-wrap"><table><thead><tr><th>שם</th><th>קטגוריה</th><th>סטטוס Meta</th></tr></thead><tbody>{templates.map(t=><tr key={t.id}><td>{t.name}</td><td>{t.category}</td><td>{t.approval_status}</td></tr>)}</tbody></table></div></section>}
+ {tab==="campaigns"&&<section className="panel"><div className="panel-head"><div><h2>קמפיינים</h2><p className="muted">יצירת טיוטות קמפיין. שליחה בפועל תופעל לאחר חיבור הרשאות Meta ואישור תבניות.</p></div></div><form className="inline-form" onSubmit={addCampaign}><input value={campaignName} onChange={e=>setCampaignName(e.target.value)} placeholder="שם הקמפיין" required/><button>צור קמפיין</button></form><div className="table-wrap"><table><thead><tr><th>שם קמפיין</th><th>סטטוס</th><th>נוצר</th></tr></thead><tbody>{campaigns.map(c=><tr key={c.id}><td>{c.name}</td><td>{c.status}</td><td>{new Date(c.created_at).toLocaleDateString("he-IL")}</td></tr>)}</tbody></table></div></section>}
+ <p className="disclaimer">מערכת ניהול בתהליך חיבור Meta. שליחת הודעות וקמפיינים לא מופעלת עד השלמת אישורי Meta, בדיקות והרשאות.</p></main></>;
 }
