@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   if ("error" in ctx) return NextResponse.json({ error: ctx.error }, { status: ctx.status });
   const appId = process.env.META_APP_ID;
   const appSecret = process.env.META_APP_SECRET;
-  if (!appId || !appSecret || !process.env.WH_TOKEN_ENCRYPTION_KEY) {
+  if (!appId || !appSecret || !process.env.WH_SUPABASE_SERVICE_ROLE_KEY) {
     return NextResponse.json({ error: "חיבור Meta עדיין לא הוגדר בשרת. חסרים App ID, App Secret ומפתח הצפנה." }, { status: 503 });
   }
   const body = await request.json().catch(() => ({}));
@@ -37,13 +37,14 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ messaging_product: "whatsapp", pin })
     });
     const registerData = await registerResponse.json();
-    if (!registerResponse.ok && registerData.error?.code !== 100) {
+    if (!registerResponse.ok) {
       return NextResponse.json({ error: registerData.error?.message || "Meta לא הצליחה לרשום את המספר ל־Cloud API." }, { status: 400 });
     }
     const detailsResponse = await fetch(`https://graph.facebook.com/${GRAPH}/${encodeURIComponent(phoneNumberId)}?fields=display_phone_number,verified_name,quality_rating`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
     const details = await detailsResponse.json();
     if (!detailsResponse.ok) return NextResponse.json({ error: details.error?.message || "לא ניתן לקרוא את פרטי המספר מ־Meta." }, { status: 400 });
-    await fetch(`https://graph.facebook.com/${GRAPH}/${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    const subscribeResponse = await fetch(`https://graph.facebook.com/${GRAPH}/${encodeURIComponent(wabaId)}/subscribed_apps`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+    if (!subscribeResponse.ok) { const subscriptionError = await subscribeResponse.json(); return NextResponse.json({ error: subscriptionError.error?.message || "לא ניתן להפעיל Webhooks לחשבון WhatsApp." }, { status: 400 }); }
     const { data: sender, error: senderError } = await ctx.admin.from("whatsapp_senders").upsert({
       organization_id: ctx.organization.id, display_name: displayName || details.verified_name || details.display_phone_number || "WhatsApp",
       phone_number: details.display_phone_number || "", phone_number_id: phoneNumberId, waba_id: wabaId,
