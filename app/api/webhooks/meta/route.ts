@@ -25,7 +25,9 @@ export async function POST(request:NextRequest){
       const from=String(message.from||"").replace(/\D/g,"");if(!from)continue;
       const name=value.contacts?.[0]?.profile?.name||null;const textBody=String(message.text?.body||"").trim().toLowerCase();
       const optedOut=["stop","unsubscribe","ביטול","הסר"].includes(textBody);
-      const {data:contact}=await admin.from("contacts").upsert({organization_id:sender.organization_id,phone_number:"+"+from,display_name:name,consent_status:optedOut?"opted_out":"unknown",consent_source:optedOut?"whatsapp_reply":null,consent_recorded_at:optedOut?new Date().toISOString():null},{onConflict:"organization_id,phone_number"}).select("id").single();
+      const contactPayload:any={organization_id:sender.organization_id,phone_number:"+"+from,display_name:name};
+      if(optedOut){contactPayload.consent_status="opted_out";contactPayload.consent_source="whatsapp_reply";contactPayload.consent_recorded_at=new Date().toISOString();}
+      const {data:contact}=await admin.from("contacts").upsert(contactPayload,{onConflict:"organization_id,phone_number"}).select("id").single();
       if(contact)await admin.from("audit_logs").insert({organization_id:sender.organization_id,action:optedOut?"contact_opted_out":"inbound_whatsapp_message",resource_type:"contact",resource_id:contact.id,details:{message_type:message.type||"unknown"}});
      }
     }
