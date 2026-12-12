@@ -29,8 +29,8 @@ export default function Home(){
 
  useEffect(()=>{
   if(!session||!process.env.NEXT_PUBLIC_META_APP_ID)return;
-  window.fbAsyncInit=()=>window.FB?.init({appId:process.env.NEXT_PUBLIC_META_APP_ID,autoLogAppEvents:true,xfbml:true,version:process.env.NEXT_PUBLIC_META_GRAPH_VERSION||"v27.0"});
-  const onMessage=(event:MessageEvent)=>{if(!event.origin.endsWith("facebook.com"))return;try{const msg=typeof event.data==="string"?JSON.parse(event.data):event.data;if(msg?.type==="WA_EMBEDDED_SIGNUP"&&msg.event==="FINISH"){setSignup(old=>old?{...old,wabaId:msg.data?.waba_id||old.wabaId,phoneNumberId:msg.data?.phone_number_id||old.phoneNumberId}:{code:"",wabaId:msg.data?.waba_id||"",phoneNumberId:msg.data?.phone_number_id||"",displayName:""});}}catch{}};
+  const initMeta=()=>window.FB?.init({appId:process.env.NEXT_PUBLIC_META_APP_ID,autoLogAppEvents:true,xfbml:true,version:process.env.NEXT_PUBLIC_META_GRAPH_VERSION||"v27.0"});if(window.FB)initMeta();else window.fbAsyncInit=initMeta;
+  const onMessage=(event:MessageEvent)=>{const host=new URL(event.origin).hostname;if(host!=="facebook.com"&&!host.endsWith(".facebook.com"))return;try{const msg=typeof event.data==="string"?JSON.parse(event.data):event.data;if(msg?.type==="WA_EMBEDDED_SIGNUP"&&msg.event==="FINISH"){setSignup(old=>old?{...old,wabaId:msg.data?.waba_id||old.wabaId,phoneNumberId:msg.data?.phone_number_id||old.phoneNumberId}:{code:"",wabaId:msg.data?.waba_id||"",phoneNumberId:msg.data?.phone_number_id||"",displayName:""});}}catch{}};
   window.addEventListener("message",onMessage);return()=>window.removeEventListener("message",onMessage);
  },[session]);
 
