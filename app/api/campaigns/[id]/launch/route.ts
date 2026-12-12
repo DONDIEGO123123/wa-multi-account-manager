@@ -6,6 +6,8 @@ export async function POST(request:NextRequest, context:{params:{id:string}}){
  const {data:campaign,error:campaignError}=await c.admin.from("campaigns").select("id,name,status,sender_id,template_id").eq("id",context.params.id).eq("organization_id",c.organization.id).single();
  if(campaignError||!campaign)return NextResponse.json({error:"הקמפיין לא נמצא"},{status:404});
  if(campaign.status!=="draft")return NextResponse.json({error:"ניתן להפעיל רק קמפיין שנמצא בטיוטה."},{status:409});
+ const {data:claimed}=await c.admin.from("campaigns").update({status:"running"}).eq("id",campaign.id).eq("organization_id",c.organization.id).eq("status","draft").select("id").maybeSingle();
+ if(!claimed)return NextResponse.json({error:"הקמפיין כבר הופעל או עודכן."},{status:409});
  if(!campaign.sender_id||!campaign.template_id)return NextResponse.json({error:"יש לבחור מספר שולח ותבנית לפני הפעלת הקמפיין."},{status:400});
  const [{data:sender},{data:template},{data:contacts}] = await Promise.all([
   c.admin.from("whatsapp_senders").select("id,connection_status").eq("id",campaign.sender_id).eq("organization_id",c.organization.id).single(),
@@ -18,8 +20,7 @@ export async function POST(request:NextRequest, context:{params:{id:string}}){
  if(!contacts?.length)return NextResponse.json({error:"לא נמצאו אנשי קשר עם הסכמה מפורשת לקבלת הודעות."},{status:400});
  const jobs=contacts.map((contact:any)=>({organization_id:c.organization.id,campaign_id:campaign.id,sender_id:sender.id,contact_id:contact.id,template_id:template.id,status:"queued",scheduled_at:new Date().toISOString()}));
  const {error:insertError}=await c.admin.from("message_jobs").insert(jobs);
- if(insertError)return NextResponse.json({error:"לא ניתן ליצור תור הודעות."},{status:500});
- await c.admin.from("campaigns").update({status:"running"}).eq("id",campaign.id);
+ if(insertError){await c.admin.from("campaigns").update({status:"draft"}).eq("id",campaign.id);return NextResponse.json({error:"לא ניתן ליצור תור הודעות."},{status:500});}
  await c.admin.from("audit_logs").insert({organization_id:c.organization.id,actor_user_id:c.user.id,action:"campaign_queued",resource_type:"campaign",resource_id:campaign.id,details:{recipient_count:jobs.length}});
  return NextResponse.json({ok:true,queued:jobs.length,message:"הקמפיין נכנס לתור. השליחה תתבצע במנות דרך משימת הרקע."});
 }
