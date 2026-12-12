@@ -1,0 +1,10 @@
+"use client";
+import {FormEvent,useEffect,useState} from "react";
+import {useRouter} from "next/navigation";
+import {supabase} from "@/lib/supabase";
+export default function ResetPassword(){
+ const [password,setPassword]=useState(""),[confirm,setConfirm]=useState(""),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[done,setDone]=useState(false);const router=useRouter();
+ useEffect(()=>{if(!supabase)return;supabase.auth.getSession().then(({data})=>setReady(!!data.session));const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(event==="PASSWORD_RECOVERY"||session)setReady(true);});return()=>subscription.unsubscribe();},[]);
+ async function submit(e:FormEvent){e.preventDefault();setError("");if(password.length<10){setError("הסיסמה חייבת להכיל לפחות 10 תווים.");return;}if(password!==confirm){setError("הסיסמאות אינן תואמות.");return;}setBusy(true);const {error}=await supabase!.auth.updateUser({password});if(error)setError(error.message);else{setDone(true);setTimeout(()=>router.replace("/"),1800);}setBusy(false);}
+ return <main className="login-wrap"><section className="login-card"><div className="brand-mark">WA</div><p className="eyebrow">ACCOUNT SECURITY</p><h1>איפוס סיסמה</h1>{done?<p className="successbox">הסיסמה עודכנה. מעביר אותך למסך הכניסה…</p>:!ready?<><p className="muted">פתח את קישור האיפוס שקיבלת באימייל. אם הקישור פג תוקף, חזור למסך הכניסה ובקש קישור חדש.</p><button style={{marginTop:24}} onClick={()=>router.replace("/")}>חזרה לכניסה</button></>:<form onSubmit={submit}><label>סיסמה חדשה<input type="password" autoComplete="new-password" minLength={10} value={password} onChange={e=>setPassword(e.target.value)} required/></label><label>אימות סיסמה<input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} required/></label><button disabled={busy}>{busy?"שומר...":"עדכן סיסמה"}</button>{error&&<p className="error">{error}</p>}</form>}</section></main>;
+}
