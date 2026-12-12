@@ -9,6 +9,7 @@ Hebrew RTL dashboard for managing WhatsApp Business Cloud API assets.
 - Server-side exchange of the one-time Embedded Signup code, phone registration, WABA webhook subscription and encrypted storage of business tokens.
 - Meta webhook signature verification and event capture.
 - Contacts with explicit opt-in status, template drafts and campaign drafts.
+- Campaign queue with one-minute Vercel Cron worker, opt-in-only recipient selection, approved-template-only sends, and basic delivery status reconciliation from webhooks.
 
 ## Required runtime configuration
 Existing Supabase settings: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `WH_SUPABASE_SERVICE_ROLE_KEY`.
@@ -28,9 +29,9 @@ The Meta app must have Facebook Login for Business configured for WhatsApp Embed
 Meta controls app review, Advanced Access, Tech Provider/Solution Partner eligibility, business verification, and messaging billing. The app cannot bypass those approvals. Standard Cloud API registration requires a six-digit two-step verification PIN for each number. Numbers already on the WhatsApp Business app may require the separate coexistence onboarding flow.
 
 ## Important operational limits
-- This build does not yet execute campaign sends or schedule message jobs. Campaigns and templates are currently stored as drafts.
+- Campaign launch creates queued jobs for contacts with recorded opt-in. The worker sends approved Meta templates in batches of 25 per minute. Keep the first live campaign small and monitor delivery before scaling.
 - Template drafts are not automatically approved by Meta. Business-initiated messages must use Meta-approved templates and contacts with recorded opt-in.
-- Webhook events are captured; delivery-status reconciliation and inbound-message inbox processing are still pending.
+- Webhook events are captured; sent/delivered/read/failed statuses are reconciled and inbound STOP/unsubscribe replies mark contacts opted out. A full two-way inbox is still pending.
 - Do not use for production bulk messaging until send queues, rate limits, opt-out handling, delivery reconciliation, monitoring and end-to-end tests are complete.
 
 ## Security
