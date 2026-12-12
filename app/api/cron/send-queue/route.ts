@@ -14,6 +14,8 @@ export async function GET(request:NextRequest){
  if(error)return NextResponse.json({error:"Queue read failed"},{status:500});
  let sent=0,failed=0;
  for(const job of jobs||[]){
+  const {data:claimed}=await admin.from("message_jobs").update({status:"processing",updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","queued").select("id").maybeSingle();
+  if(!claimed)continue;
   try{
    const sender=Array.isArray(job.whatsapp_senders)?job.whatsapp_senders[0]:job.whatsapp_senders;
    const contact=Array.isArray(job.contacts)?job.contacts[0]:job.contacts;
