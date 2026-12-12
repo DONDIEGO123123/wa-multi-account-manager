@@ -1,16 +1,37 @@
 # WA Multi Account Manager
 
-Starter foundation for a private WhatsApp Business account management dashboard.
+Hebrew RTL dashboard for managing WhatsApp Business Cloud API assets.
 
-## Stack
-- Next.js 14 / React 18 / TypeScript
-- Supabase Auth and database client
-- Vercel deployment
+## Implemented in this repository
+- Supabase email/password login (no public registration UI).
+- Organization-scoped sender, contact, template and campaign data access.
+- Meta WhatsApp Embedded Signup v4 launch flow (Facebook Login for Business SDK).
+- Server-side exchange of the one-time Embedded Signup code, phone registration, WABA webhook subscription and encrypted storage of business tokens.
+- Meta webhook signature verification and event capture.
+- Contacts with explicit opt-in status, template drafts and campaign drafts.
 
-## Environment
-Copy the keys from your Supabase and Meta dashboards into Vercel Environment Variables. Never commit secrets or service-role tokens.
+## Required runtime configuration
+Existing Supabase settings: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and server-only `WH_SUPABASE_SERVICE_ROLE_KEY`.
 
-Required for login: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+Meta settings required to connect numbers:
+- `NEXT_PUBLIC_META_APP_ID` — Meta app ID.
+- `NEXT_PUBLIC_META_CONFIG_ID` — Facebook Login for Business configuration ID for Embedded Signup v4.
+- `META_APP_ID` and `META_APP_SECRET` — server-side Meta app credentials. Never expose the secret with a NEXT_PUBLIC_ prefix.
+- `META_WEBHOOK_VERIFY_TOKEN` — a random verification string configured identically in Meta's webhook settings.
+- `META_GRAPH_VERSION` — currently defaults to v27.0.
 
-## Current scope
-This initial commit provides the application shell, authentication entry point, and health endpoint. Meta Embedded Signup, phone verification, campaign execution, WhatsApp messaging, webhook processing, and production authorization hardening are not yet implemented. Do not use it to send messages until those features and Meta permissions are implemented and tested.
+Token encryption uses optional `WH_TOKEN_ENCRYPTION_KEY` (base64-encoded 32-byte key); when omitted, a derived key uses the server-only Supabase service-role credential. The encrypted token table is service-role-only and is not exposed to authenticated users.
+
+## Meta setup prerequisites
+The Meta app must have Facebook Login for Business configured for WhatsApp Embedded Signup v4, the production HTTPS domain allow-listed, the required WhatsApp permissions approved for the intended use, and the business/provider onboarding prerequisites completed. The Meta webhook callback URL is `https://YOUR_DOMAIN/api/webhooks/meta`, with the `account_update`, `messages`, and relevant status fields subscribed as appropriate.
+
+Meta controls app review, Advanced Access, Tech Provider/Solution Partner eligibility, business verification, and messaging billing. The app cannot bypass those approvals. Standard Cloud API registration requires a six-digit two-step verification PIN for each number. Numbers already on the WhatsApp Business app may require the separate coexistence onboarding flow.
+
+## Important operational limits
+- This build does not yet execute campaign sends or schedule message jobs. Campaigns and templates are currently stored as drafts.
+- Template drafts are not automatically approved by Meta. Business-initiated messages must use Meta-approved templates and contacts with recorded opt-in.
+- Webhook events are captured; delivery-status reconciliation and inbound-message inbox processing are still pending.
+- Do not use for production bulk messaging until send queues, rate limits, opt-out handling, delivery reconciliation, monitoring and end-to-end tests are complete.
+
+## Security
+Never commit secrets. Service-role credentials and Meta App Secret are server-only. Customer business tokens are encrypted at rest and must never be returned to the browser. Rotate any credential that has been pasted into chat or committed to Git history.
