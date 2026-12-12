@@ -13,7 +13,8 @@ type Campaign={id:string;name:string;status:string;created_at:string;sender_id:s
 export default function Home(){
  const [session,setSession]=useState<any>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[loading,setLoading]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [tab,setTab]=useState("numbers"),[senders,setSenders]=useState<Sender[]>([]),[contacts,setContacts]=useState<Contact[]>([]),[templates,setTemplates]=useState<Template[]>([]),[campaigns,setCampaigns]=useState<Campaign[]>([]);
- const [signup,setSignup]=useState<{code:string;wabaId:string;phoneNumberId:string;displayName:string}|null>(null),[pin,setPin]=useState(""),[connecting,setConnecting]=useState(false);\n const [pairPhone,setPairPhone]=useState("21690000880"),[pairing,setPairing]=useState(false),[pairCode,setPairCode]=useState("");
+ const [signup,setSignup]=useState<{code:string;wabaId:string;phoneNumberId:string;displayName:string}|null>(null),[pin,setPin]=useState(""),[connecting,setConnecting]=useState(false);
+ const [pairPhone,setPairPhone]=useState("21690000880"),[pairing,setPairing]=useState(false),[pairCode,setPairCode]=useState("");
  const [contactPhone,setContactPhone]=useState(""),[contactName,setContactName]=useState(""),[contactOptIn,setContactOptIn]=useState(false);
  const [templateName,setTemplateName]=useState(""),[templateBody,setTemplateBody]=useState(""),[templateCategory,setTemplateCategory]=useState("UTILITY");
  const [campaignName,setCampaignName]=useState(""),[campaignSenderId,setCampaignSenderId]=useState(""),[campaignTemplateId,setCampaignTemplateId]=useState(""),[launching,setLaunching]=useState("");
